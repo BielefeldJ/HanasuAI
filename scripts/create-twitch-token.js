@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const { exchangeCode } = require('@twurple/auth');
 const { TwitchConfig } = require('../config/config.js');
 
+
+//This is used to create a Twitch token file for the first setup. Tokenfile needs to be provided to prod later.
 function createTokenFile() 
 {
 	const clientId = process.env.TWITCH_CLIENT_ID || TwitchConfig.clientId;
@@ -26,7 +28,7 @@ function createTokenFile()
 		client_id: clientId,
 		redirect_uri: redirectUriText,
 		response_type: 'code',
-		scope: 'chat:read chat:edit',
+		scope: 'chat:read chat:edit user:write:chat user:bot',
 		state,
 	}).toString();
 
@@ -98,7 +100,8 @@ function createTokenFile()
 try 
 {
 	createTokenFile();
-} catch (error) 
+} 
+catch (error) 
 {
 	console.error(`Could not create Twitch token file: ${error.message}`);
 	process.exitCode = 1;
