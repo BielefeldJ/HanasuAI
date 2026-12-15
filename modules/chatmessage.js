@@ -60,7 +60,9 @@ class ChatMessage {
 		var emotesToDelete=[];
 		//iterate of emotes to find all positions 
 		//using sequential loop to get all emotes.
-		for(const positions of Object.values(emotes))
+		//the new twurple library uses Map for emotes instead of objects.
+		const emotePositions = emotes instanceof Map ? emotes.values() : Object.values(emotes);
+		for(const positions of emotePositions)
 		{
 			const position = positions[0]; //We only need the first position for every emote, as we can relpace all emotes of this kind
 			const [start, end] = position.split("-");
