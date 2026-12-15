@@ -8,4 +8,10 @@ HanasuAI.log
 test.js
 README.md
 channelconfig.json
+config/config.js
+config/channelconfig.json
+config/twitch-tokens.json
+twitch-tokens.json
+.env
+.env.*
 docker-compose.yml
