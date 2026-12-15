@@ -39,7 +39,7 @@ jobs:
           push: true
           build-args: GIT_HASH=${{ steps.vars.outputs.hash }}
           tags: |
-            bielefeldj/hanasuai:latest
+            bielefeldj/hanasuai:4
             bielefeldj/hanasuai:${{ github.event.release.tag_name }}
-            ghcr.io/bielefeldj/hanasuai:latest
+            ghcr.io/bielefeldj/hanasuai:4
             ghcr.io/bielefeldj/hanasuai:${{ github.event.release.tag_name }}
