@@ -43,13 +43,12 @@ class DeeplTranslator {
                     let chatmessage = translated.answer();
                     if (recipient)
                         chatmessage = `${recipient} ${chatmessage}`;
-                    const chatCommand = italic ? "/me " : "";
-                    this.client.say(target, `${chatCommand}${chatmessage}`);
+                    this.sendChat(target, chatmessage, italic);
                 } else if (translated.getstatusCode() === 456) {
                     let errmsg = `I reached my Cost Control limit. I am not allowed to translate anymore 😢. At least until the reset (7th of every month) or if @${this.botowner} increases my limit... I am sorry 🙇‍♀️`;
                     if (!this.errorTimeout) {
                         this.errorTimeout = true;
-                        this.client.say(target, `${errmsg}`);
+                        this.sendChat(target, errmsg);
                         setTimeout(() => { this.errorTimeout = false; }, 600000); // 10 minutes
                     }
                     logger.error(errmsg);
@@ -57,7 +56,7 @@ class DeeplTranslator {
                     let errmsg = `Translate request Failed. Error Code: ${translated.getstatusCode()}`;
                     if (!this.errorTimeout) {
                         this.errorTimeout = true;
-                        this.client.say(target, `${errmsg} Please send this message to @${this.botowner}.`);
+                        this.sendChat(target, `${errmsg} Please send this message to @${this.botowner}.`);
                         setTimeout(() => { this.errorTimeout = false; }, 20000);
                     }
                     logger.error(errmsg);
@@ -71,13 +70,20 @@ class DeeplTranslator {
             .then(usage => {
                 if (usage.getstatusCode() === 200) {
                     let statsMsg = `API usage this month ✏️📈 : ${usage.rawdata().character_count} out of 500000 characters used.`;
-                    this.client.say(target, statsMsg);
+                    this.sendChat(target, statsMsg);
                 } else {
                     let errmsg = `Usage request Failed. Error Code: ${usage.getstatusCode()}`;
-                    this.client.say(target, `${errmsg}`);
+                    this.sendChat(target, errmsg);
                     logger.error(errmsg);
                 }
             });
+    }
+
+    sendChat(target, message, italic = false) {
+        const send = italic ? this.client.action : this.client.say;
+        send.call(this.client, target, message).catch(error => {
+            logger.error(`TWITCH SEND ERROR in ${target}: ${error}`);
+        });
     }
 
     // Sends the request to the API

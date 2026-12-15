@@ -68,7 +68,7 @@ function initStats()
 		//check if there are stats for a channel, thats not in the config anymore, remove object, if not in config
 		const counterKeyMap = getCounterKeyMap();
 		Statistics.statsdata.perChannel.forEach(channelstats => {			
-			if (!config.tmiconf.channels.includes(channelstats.channel)) 
+			if (!config.TwitchConfig.channels.includes(channelstats.channel))
 			{
 				logger.log('INFO STATS INIT: Removing Channel ' + channelstats.channel + ' becaust its is not in config anymore.')
 				let index = Statistics.statsdata.perChannel.indexOf(channelstats);
@@ -98,7 +98,7 @@ function initStats()
 				Statistics.statsdata.Total[key] = 0;
 		}
 		//checks if channel given in config already have a stats object. If not, create one
-		config.tmiconf.channels.forEach(channel => {
+		config.TwitchConfig.channels.forEach(channel => {
 			if(!Statistics.statsdata.channellist.includes(channel))
 			{	
 				logger.log('INFO STATS INIT: Adding ' + channel + ' becaust it does not have stats yet.');
@@ -133,7 +133,7 @@ function initStats()
 				Total : totalObj
 			}
 			//add all channels from config
-			config.tmiconf.channels.forEach(channel => {
+			config.TwitchConfig.channels.forEach(channel => {
 				Statistics.addChannelToStatsData(channel);
 			});
 			//write to file.

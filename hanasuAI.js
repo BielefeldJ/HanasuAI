@@ -1,5 +1,7 @@
 const {logger} = require('./modules/logger.js');
 const proc = require('process');
+const fs = require('fs');
+const path = require('path');
 const version = process.env.HANASU_VERSION || "dev";
 //HanasuAI can start now
 console.log("HanasuAI v" + version + " is starting up...");
@@ -15,7 +17,8 @@ if(!channelconfig)
 }
 
 //imports
-const tmi = require('tmi.js');
+const { ChatClient } = require('@twurple/chat');
+const { getTokenInfo, RefreshingAuthProvider } = require('@twurple/auth');
 const DeeplTranslator = require('./modules/deeplTranslator.js');
 const AzureTranslator = require('./modules/azureTranslator.js');
 const Stats = require('./modules/stats.js');
@@ -27,26 +30,86 @@ var franc
 	franc = (await import('franc-min')).franc;	
 })();
 
-// Create a client with our options
-const client = new tmi.client(config.tmiconf);
+let client;
 
-// Register  event handlers (defined below)
-client.on('message', onMessageHandler);
-client.on('connected', onConnectedHandler);
+function sayInChat(target, message) {
+	return client.say(target, message).catch(error => {
+		logger.error(`TWITCH SEND ERROR in ${target}: ${error}`);
+	});
+}
 
-// Connect to Twitch:
-client.connect();
+async function initializeChatClient() {
+	const twitchConfig = config.TwitchConfig;
+	if (!twitchConfig.clientId || !twitchConfig.clientSecret || !twitchConfig.username) {
+		throw new Error('Set TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, and the Twitch bot username before starting.');
+	}
+
+	const tokenFile = path.resolve(twitchConfig.tokenFile);
+	fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
+	const tokenData = JSON.parse(fs.readFileSync(tokenFile, 'utf8'));
+
+	const authProvider = new RefreshingAuthProvider({
+		clientId: twitchConfig.clientId,
+		clientSecret: twitchConfig.clientSecret,
+	});
+	authProvider.onRefresh((userId, token) => {
+		fs.writeFileSync(tokenFile, JSON.stringify(token, null, 2), { mode: 0o600 });
+	});
+	authProvider.onRefreshFailure((userId, error) => {
+		logger.error(`TWITCH AUTH ERROR for user ${userId}: ${error}`);
+	});
+
+	client = new ChatClient({
+		authProvider,
+		channels: twitchConfig.channels,
+		rejoinChannelsOnReconnect: true,
+	});
+	const userId = await authProvider.addUserForToken(tokenData, ['chat']);
+	const currentToken = await authProvider.getAccessTokenForUser(userId, ['chat:read', 'chat:edit']);
+	if (!currentToken)
+		throw new Error('Could not get a Twitch user token with chat read/write scopes.');
+	const tokenInfo = await getTokenInfo(currentToken.accessToken);
+	if (tokenInfo.userName?.toLowerCase() !== twitchConfig.username.toLowerCase()) {
+		throw new Error(`The Twitch token must belong to ${twitchConfig.username}.`);
+	}
+
+	deepLTranslator.setClient(client);
+	if (config.AzureTranslatorConfig)
+		azureTranslator.setClient(client);
+	client.onMessage(onMessageHandler);
+	client.onConnect(onConnectedHandler);
+	client.onAuthenticationFailure((message, retryCount) => {
+		logger.error(`TWITCH AUTHENTICATION FAILURE (${retryCount}): ${message}`);
+	});
+	client.onDisconnect((manually, reason) => {
+		if (reason)
+			logger.error(`TWITCH DISCONNECTED: ${reason}`);
+		else if (!manually)
+			logger.log('TWITCH disconnected without an error.');
+	});
+	client.onMessageFailed((channel, reason) => {
+		logger.error(`TWITCH MESSAGE FAILED in ${channel}: ${reason}`);
+	});
+	client.onMessageRatelimit((channel, text) => {
+		logger.error(`TWITCH MESSAGE RATE LIMITED in ${channel}: ${text}`);
+	});
+
+	client.connect();
+}
+
+initializeChatClient().catch(error => {
+	logger.error(`ERR: Could not initialize Twitch chat: ${error.message}`);
+	proc.exit(1);
+});
 
 //Create the Translator instance for Deepl
 const deepLTranslator = new DeeplTranslator();
-deepLTranslator.setClient(client);
 deepLTranslator.setAPIConfig(config.DeeplConfig);
 deepLTranslator.setBotowner(config.Botowner);
 
 //Create the Translator instance for Azure
 const azureTranslator = new AzureTranslator();
 if (config.AzureTranslatorConfig) {
-	azureTranslator.setClient(client);
 	azureTranslator.setAPIConfig(config.AzureTranslatorConfig);
 	azureTranslator.setBotowner(config.Botowner);
 }
@@ -108,8 +171,7 @@ function botownerCommand(command, target, channelname)
 {
 	if(command.commandName === 'shutdown') //shutdown the bot
 	{
-		client.say(target,"Byebye o/");			
-		proc.exit();			
+		sayInChat(target,"Byebye o/").finally(() => proc.exit());
 	}
 	else if(command.commandName === 'api') //sends the API usage of the month in chat
 	{
@@ -118,52 +180,62 @@ function botownerCommand(command, target, channelname)
 	}		
 	else if(command.commandName === 'broadcast' && command.hasParameter) //sends a message to all channels
 	{
-		for(channel of config.tmiconf.channels)	
-			client.say(channel,command.inputtext);
+		for(const channel of config.TwitchConfig.channels)
+			sayInChat(channel,command.inputtext);
 		return;
 	}
 	else if(command.commandName === "joinchannel" && command.hasParameter) //adds the bot to some twitch channel
 	{
-		const userToJoin = getUsernameFromInput(command.inputtext); //no need for null check as client.join should go into catch.
-		client.join(userToJoin).then((data) => {
+		const userToJoin = getUsernameFromInput(command.inputtext);
+		if (!userToJoin) {
+			sayInChat(target, "Please provide a valid twitch username.");
+			return;
+		}
+		client.join(userToJoin).then(() => {
 			
-			const channelname = data[0].substring(1);
+			const channelname = userToJoin;
 			channelconfig[channelname] = {...config.defaultChannelConfig}; //add default config to new entry
+			if (!config.TwitchConfig.channels.includes(channelname))
+				config.TwitchConfig.channels.push(channelname);
 
 			config.saveChannelConfig(channelconfig); //save new config file.
 
 			Stats.addChannelToStatsData(channelname); //add user to stats system.
 
-			client.say(target, `Joined channel ${data[0]}!`);
-			logger.log( `Joined channel ${data[0]}!`);
+			sayInChat(target, `Joined channel #${channelname}!`);
+			logger.log( `Joined channel #${channelname}!`);
 		}).catch((err) => 
 		{
-			client.say(target,`Could not join channel ${userToJoin}. Please check logs.`);
+			sayInChat(target,`Could not join channel ${userToJoin}. Please check logs.`);
 			logger.log(`ERROR joining channel ${userToJoin}: ${err}`);
 		});
 		return;
 	}
 	else if(command.commandName === "removechannel" && command.hasParameter) //removes the bot from a twitchchannel
 	{
-		const userToRemove = getUsernameFromInput(command.inputtext); //no need for null check as client.join should go into catch.
-		client.part(userToRemove).then((data) => 
-		{
-			const channelname = data[0].substring(1);
+		const userToRemove = getUsernameFromInput(command.inputtext);
+		if (!userToRemove) {
+			sayInChat(target, "Please provide a valid twitch username.");
+			return;
+		}
+		try {
+			client.part(userToRemove);
+			const channelname = userToRemove;
 			delete channelconfig[channelname]; //remove entry from config.
+			config.TwitchConfig.channels = config.TwitchConfig.channels.filter(channel => channel !== channelname);
 
 			config.saveChannelConfig(channelconfig); //save new file
-			client.say(target, `I left from channel ${data[0]}!`);
-			logger.log( `Disconnected from channel ${data[0]}!`);
-		}).catch((err) => 
-		{
-			client.say(target,`Could not disconnect from channel ${userToRemove}. Please check logs.`);
+			sayInChat(target, `I left from channel #${channelname}!`);
+			logger.log( `Disconnected from channel #${channelname}!`);
+		} catch (err) {
+			sayInChat(target,`Could not disconnect from channel ${userToRemove}. Please check logs.`);
 			logger.log(`ERROR disconnecting from channel ${userToRemove}: ${err}`);
-		});
+		}
 		return;
 	}
 	else if(command.commandName === "version") //get the current version of the bot
 	{
-		client.say(target,`My current version is ${version}. ♥`);
+		sayInChat(target,`My current version is ${version}. ♥`);
 		return;
 	}
 	else if(command.commandName === "settranslator" && command.hasParameter) //change the translator for a channel
@@ -173,10 +245,10 @@ function botownerCommand(command, target, channelname)
 		{
 			channelconfig[channelname].useAzureTranslator = (value === "azure");
 			config.saveChannelConfig(channelconfig);
-			client.say(target, `Translator for this channel set to ${value === "azure" ? "Azure" : "DeepL"}.`);
+			sayInChat(target, `Translator for this channel set to ${value === "azure" ? "Azure" : "DeepL"}.`);
 			logger.log(`Set translator for ${channelname} to ${value}`);
 		} else 
-			client.say(target, "Please specify either 'azure' or 'deepl'. Example: !settranslator azure");
+			sayInChat(target, "Please specify either 'azure' or 'deepl'. Example: !settranslator azure");
 		return;
 	}
 }
@@ -188,12 +260,12 @@ function broadcasterCommand(command, target, channelname)
 	{
 		if(command.hasParameter && config.autoTranslateLanguageMappings.hasOwnProperty(command.inputtext))
 		{
-			client.say(target,`Changed default language to ${command.inputtext}`);
+			sayInChat(target,`Changed default language to ${command.inputtext}`);
 			channelconfig[channelname].defaultLanguage = command.inputtext;
 			config.saveChannelConfig(channelconfig);
 		}
 		else		
-			client.say(target, `Please provide a default language. (${Object.keys(config.autoTranslateLanguageMappings).join(", ")})`);		
+			sayInChat(target, `Please provide a default language. (${Object.keys(config.autoTranslateLanguageMappings).join(", ")})`);
 
 		return;
 	}
@@ -201,7 +273,7 @@ function broadcasterCommand(command, target, channelname)
 	{
 		channelconfig[channelname].italic = !channelconfig[channelname].italic;
 		config.saveChannelConfig(channelconfig);
-		client.say(target, `Using /me is now ${channelconfig[channelname].italic ? "enabled" : "disabled"}.`);
+		sayInChat(target, `Using /me is now ${channelconfig[channelname].italic ? "enabled" : "disabled"}.`);
 		return;
 	}
 }
@@ -213,7 +285,7 @@ function modCommand(command, target, channelname)
 	{
 		var time = process.uptime();
 		var uptime = (time + "").toHHMMSS();
-		client.say(target,`Hey, I am still here. Running since ${uptime}!`);	
+		sayInChat(target,`Hey, I am still here. Running since ${uptime}!`);
 		return;		
 	}	
 	else if (command.commandName === 'automode') 
@@ -224,7 +296,7 @@ function modCommand(command, target, channelname)
 		const autoTranslationEnabled = channelconfig[channelname].autotranslate;
 		const message = autoTranslationEnabled ? "Enabled auto-translation! | オートトランスレーションを有効にしました" : "Disabled auto-translation! | オートトランスレーションの無効化";
 
-		client.say(target, message);
+		sayInChat(target, message);
 		logger.log(`AUTOMODE INFO: ${autoTranslationEnabled ? "Enabled" : "Disabled"} auto-translation for ${target}`);
 		
 		return;
@@ -235,7 +307,7 @@ function modCommand(command, target, channelname)
 
 		if(!userToIgnore) 
 		{
-			client.say(target,"Please provide a valid twitch username. (Not a displayname!)");
+			sayInChat(target,"Please provide a valid twitch username. (Not a displayname!)");
 			return;
 		}
 		const ignoredUsers = channelconfig[channelname].ignoreduser;
@@ -243,11 +315,11 @@ function modCommand(command, target, channelname)
 
 		if (added) 
 		{
-			client.say(target, `Added user ${userToIgnore} to the ignorelist.`);
+			sayInChat(target, `Added user ${userToIgnore} to the ignorelist.`);
 			logger.log(`Added user ${userToIgnore} to the ignore list for ${target}`);
 		} else 
 		{
-			client.say(target, `Removed user ${userToIgnore} from the ignorelist.`);
+			sayInChat(target, `Removed user ${userToIgnore} from the ignorelist.`);
 			logger.log(`Removed user ${userToIgnore} from the ignore list for ${target}`);
 		}
 		config.saveChannelConfig(channelconfig);
@@ -259,10 +331,10 @@ function modCommand(command, target, channelname)
 		const added = toggleItemInList(bannedWords, command.inputtext);
 
 		if (added) {
-			client.say(target, `Added "${command.inputtext}" to the banned words list.`);
+			sayInChat(target, `Added "${command.inputtext}" to the banned words list.`);
 			logger.log(`Added ${command.inputtext} to the banned word list for ${target}`);
 		} else {
-			client.say(target, `Removed "${command.inputtext}" from the banned words list.`);
+			sayInChat(target, `Removed "${command.inputtext}" from the banned words list.`);
 			logger.log(`Removed ${command.inputtext} from the banned word list for ${target}`);
 		}
 		config.saveChannelConfig(channelconfig);
@@ -273,14 +345,14 @@ function modCommand(command, target, channelname)
 		const commandParts = command.inputtext.split(" ");
 
 		if(commandParts.length < 1) {
-			client.say(target,"Please provide a twitch username and a language code. Example: !autouser HanasuAI en");
+			sayInChat(target,"Please provide a twitch username and a language code. Example: !autouser HanasuAI en");
 			return;
 		}
 
 		const autoTranslateUser = getUsernameFromInput(commandParts[0]);
 		
 		if(!autoTranslateUser) {
-			client.say(target,"Please provide a valid twitch username. (Not a displayname!)");
+			sayInChat(target,"Please provide a valid twitch username. (Not a displayname!)");
 			return;
 		}
 
@@ -290,7 +362,7 @@ function modCommand(command, target, channelname)
 		{
 			if(channelconfig[channelname].autouser.hasOwnProperty(autoTranslateUser)) {
 				delete channelconfig[channelname].autouser[autoTranslateUser];
-				client.say(target, `Removed user ${autoTranslateUser} from the auto translation list.`);
+				sayInChat(target, `Removed user ${autoTranslateUser} from the auto translation list.`);
 				logger.log(`Removed user ${autoTranslateUser} from the auto translate list for ${target}`);
 				config.saveChannelConfig(channelconfig);
 				return;
@@ -298,7 +370,7 @@ function modCommand(command, target, channelname)
 		}
 
 		if(!autoTranslateUserLanguage || !config.commandLanguageMappings.hasOwnProperty(autoTranslateUserLanguage)) {
-			client.say(target, `Please provide a valid language code. (${Object.keys(config.commandLanguageMappings).join(", ")})`);
+			sayInChat(target, `Please provide a valid language code. (${Object.keys(config.commandLanguageMappings).join(", ")})`);
 			return;
 		}
 
@@ -306,7 +378,7 @@ function modCommand(command, target, channelname)
 		const targetLanguageCode = config.commandLanguageMappings[autoTranslateUserLanguage];
 		channelconfig[channelname].autouser[autoTranslateUser] = targetLanguageCode; 
 
-		client.say(target, `Added user ${autoTranslateUser} to the auto translation list for ${targetLanguageCode}.`);
+		sayInChat(target, `Added user ${autoTranslateUser} to the auto translation list for ${targetLanguageCode}.`);
 		logger.log(`Added user ${autoTranslateUser} to the auto translation list for ${target} with language ${targetLanguageCode}`);
 
 		config.saveChannelConfig(channelconfig);
@@ -328,7 +400,7 @@ function userCommand(command, target, channelname)
 		else if(command.hasParameter)
 			infoMsg = command.inputtext + " " + infoMsg;
 
-		client.say(target, infoMsg);
+		sayInChat(target, infoMsg);
 		return;
 	}
 	else if (command.commandName === 'infojp')
@@ -343,32 +415,32 @@ function userCommand(command, target, channelname)
 		else if(command.hasParameter)
 			infoMsg = command.inputtext + " " + infoMsg;
 
-		client.say(target, infoMsg);
+		sayInChat(target, infoMsg);
 		return;
 	}
 	else if(command.commandName === 'language')
 	{
-		client.say(target, "I can translate to Japanese 🇯🇵, English 🇺🇸, Spanish 🇪🇸, French 🇫🇷 and German 🇩🇪. Just type !jp, !en, !es, !fr or !de before your message.");
+		sayInChat(target, "I can translate to Japanese 🇯🇵, English 🇺🇸, Spanish 🇪🇸, French 🇫🇷 and German 🇩🇪. Just type !jp, !en, !es, !fr or !de before your message.");
 		return;
 	}
 	else if(command.commandName === 'stats')
 	{		
 		Stats.getChannelStats(channelname, channelstats => {
-			client.say(target, `This month I translated ${channelstats.toJP}x to Japanese 🇯🇵 and ${channelstats.toEN} times to English 🇺🇸 for ${target.substring(1)}.`);
+			sayInChat(target, `This month I translated ${channelstats.toJP}x to Japanese 🇯🇵 and ${channelstats.toEN} times to English 🇺🇸 for ${target.substring(1)}.`);
 		});
 		return;
 	}
 	else if (command.commandName === 'jstats')
 	{
 		Stats.getChannelStats(channelname, channelstats => {
-			client.say(target, `今月は、${channelname} の日本語🇯🇵に${channelstats.toJP}回、英語🇺🇸に${channelstats.toEN}回翻訳しました。`);
+			sayInChat(target, `今月は、${channelname} の日本語🇯🇵に${channelstats.toJP}回、英語🇺🇸に${channelstats.toEN}回翻訳しました。`);
 		});
 		return;
 	}
 	else if(command.commandName === 'statsg')
 	{
 		Stats.getStatsGlobal((month, total) => {
-			client.say(target, `This month I translated ${month.toJP}x into Japanese 🇯🇵 and ${month.toEN}x into English 🇺🇸. `+ 
+			sayInChat(target, `This month I translated ${month.toJP}x into Japanese 🇯🇵 and ${month.toEN}x into English 🇺🇸. `+
 								`Since I started counting, I have translated ${total.toJP}x to Japanese 🇯🇵 and ${total.toEN}x to English 🇺🇸.`);
 		});
 		return;
@@ -376,7 +448,7 @@ function userCommand(command, target, channelname)
 	else if(command.commandName === 'jstatsg')
 	{
 		Stats.getStatsGlobal((month, total) => {
-			client.say(target, `今月は、${month.toJP}xを日本語🇯🇵に、${month.toEN}xを英語🇺🇸に翻訳しました。 `+ 
+			sayInChat(target, `今月は、${month.toJP}xを日本語🇯🇵に、${month.toEN}xを英語🇺🇸に翻訳しました。 `+
 								`数え始めてから${total.toJP}xを日本語🇯🇵に、${total.toEN}xを英語🇺🇸に翻訳しました。`);
 		});
 		return;
@@ -409,29 +481,29 @@ function translateCommand(command, target, italic, useAzure)
 }
 
 // Called every time a message comes in. Handler for all commands
-function onMessageHandler (target, user, msg, self) 
+function onMessageHandler (channel, user, text, msg)
 {
-	if (self) // Ignore messages from the bot
+	const channelname = channel.toLowerCase();
+	const target = `#${channelname}`;
+	const username = user.toLowerCase();
+	if (username === config.TwitchConfig.username.toLowerCase()) // Ignore messages from the bot
 	 return;  
-	 
-	 //target.substring because the target channel has a leading #. So we remove that.
-	 const channelname = target.substring(1);
 	 
 	 //ignore messages HanasuAI gets via PM because the user isn't in config
 	 if(!channelconfig.hasOwnProperty(channelname))
 	 return;
 	
 	//check if user is allowed to use HanasuAI or not.
-	const blockedUser = channelconfig[channelname].ignoreduser.includes(user.username);	
+	const blockedUser = channelconfig[channelname].ignoreduser.includes(username);
 	if(blockedUser)
 		return;	
 
 	// Create a new ChatMessage object
-	const chatMessage = new ChatMessage(msg, commandPrefixes);
+	const chatMessage = new ChatMessage(text, commandPrefixes);
 
 	//"user" includes all meta informations about the user, that sends the message. It also includes the emotes used.
 	//remove emotes before getting the recipient! emotes are deleted by checking fixed positions in the message string. 
-	chatMessage.removeEmotes(user.emotes);
+	chatMessage.removeEmotes(msg.emoteOffsets);
 
 	//If someone hits reply in the chat, the chat will automaticly add the targeted user as first word, starting with an @
 	//If this is the case, remove the first word to check if the user used a command while using the reply feature.
@@ -447,14 +519,14 @@ function onMessageHandler (target, user, msg, self)
 		const trimmedInput = command.inputtext.trim();
 		if (trimmedInput.startsWith('!') || trimmedInput.startsWith('/')) 
 		{
-			logger.log(`INFO: Command injection found! ${user.username} tried to use ${trimmedInput}!`);
+			logger.log(`INFO: Command injection found! ${username} tried to use ${trimmedInput}!`);
 			return;
 		}
 
 		//Used to check if a user is a mod or not
-		const isBotOwner = user.username === config.Botowner; //twitch username of the botowner	
-		const isBroadcaster = target.slice(1) === user.username || isBotOwner; //check if user broadcaster by comparing current channel with the username of the sender
-		const isMod = user.mod || user['user-type'] === 'mod'|| isBroadcaster || isBotOwner; //check if user is a mod
+		const isBotOwner = username === config.Botowner.toLowerCase(); //twitch username of the botowner
+		const isBroadcaster = msg.userInfo.isBroadcaster || channelname === username || isBotOwner;
+		const isMod = msg.userInfo.isMod || msg.userInfo.userType === 'mod' || isBroadcaster || isBotOwner;
 	
 		//execute the command based on the user role
 		//exploiting the fact that switch cases fall through if no break is used
@@ -484,22 +556,22 @@ function onMessageHandler (target, user, msg, self)
 		//check if autotranslation is enabled for target channel 
 		const autoTranslateChannel = channelconfig[channelname].autotranslate;		
 		//check if auto translation is enabled for a user
-		const autoTranslateUser = channelconfig[channelname].autouser.hasOwnProperty(user.username);		
+		const autoTranslateUser = channelconfig[channelname].autouser.hasOwnProperty(username);
 		const canAutoTranslate = autoTranslateChannel || autoTranslateUser;
 		
 		//check if user is on ignorelist 
-		if(config.AutoTranslateIgnoredUserGlobal.includes(user.username))
+		if(config.AutoTranslateIgnoredUserGlobal.includes(username))
 			return;
 
 		//Easter eggs and greetings stuff
-		const greeting = greetUser(user.username);
+		const greeting = greetUser(username);
 		if (greeting)
-			client.say(target, `@${user.username} ${greeting}`);
+			sayInChat(target, `@${username} ${greeting}`);
 
 		const message = chatMessage.getMessage();
 		const easter = checkSecretPhrase(message);
 		if (easter)
-			client.say(target, `@${user.username} ${easter}`);
+			sayInChat(target, `@${username} ${easter}`);
 
 		if (wasTaggedMidMessage(message)) 
 		{
@@ -509,14 +581,14 @@ function onMessageHandler (target, user, msg, self)
 			if (now - lastMention > MENTION_COOLDOWN_MS) 
 			{
 				mentionCooldowns.set(target, now);		
-				client.say(target, `@${user.username} ${getMidMentionReply()}`);
+				sayInChat(target, `@${username} ${getMidMentionReply()}`);
 			}
 		}
 
 		if(!canAutoTranslate)
 			return;
 
-		const targetLanguage = channelconfig[channelname].autouser[user.username];	
+		const targetLanguage = channelconfig[channelname].autouser[username];
 		handelAutoTranslate(message, target, recipient, channelname, targetLanguage);		
 	}	
 }
@@ -538,8 +610,8 @@ String.prototype.toHHMMSS = function () {
 }
 
 // Called every time the bot connects to Twitch chat
-function onConnectedHandler (addr, port) {	
-	logger.log(`* Connected to ${addr}:${port}`);
+function onConnectedHandler () {
+	logger.log('* Connected to Twitch chat');
 }
 
 //cach Exception and write them to the logfile

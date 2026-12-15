@@ -1,12 +1,12 @@
 const fs = require('fs');
 // Define configuration options for HanashAI
 
-//Config for tmi.js
-const tmiconf = {
-	identity: {
-		username: "USERNAME", //twitch username
-		password: "OAUTHTOKEN" //oauthtoken 
-	},
+// Twurple Twitch chat settings. Set the client credentials as environment variables.
+const TwitchConfig = {
+	clientId: process.env.TWITCH_CLIENT_ID,
+	clientSecret: process.env.TWITCH_CLIENT_SECRET,
+	username: "TWITCHBOTUSERNAME",
+	tokenFile: process.env.TWITCH_TOKEN_FILE || "config/twitch-tokens.json",
 	channels: []
 };
 
@@ -74,7 +74,7 @@ function loadChannelConfig() {
 	try {
 		const data = fs.readFileSync(ChannelConfigFile, 'utf8');
 		const channelconfig = JSON.parse(data);
-		tmiconf.channels = Object.keys(channelconfig); //set all channels from config file to tmijs
+		TwitchConfig.channels = Object.keys(channelconfig);
 		return checkChannelConfig(channelconfig);
 	} catch (err) {
 		//save default config to file
@@ -115,4 +115,4 @@ function checkChannelConfig(channelconfig)
 	return channelconfig;
 }
 
-module.exports = {tmiconf, DeeplConfig, AzureTranslatorConfig, Botowner, BotName, StatisticsFile, AutoTranslateIgnoredUserGlobal, saveChannelConfig, loadChannelConfig, defaultChannelConfig, autoTranslateLanguageMappings, commandLanguageMappings};
+module.exports = {TwitchConfig, DeeplConfig, AzureTranslatorConfig, Botowner, BotName, StatisticsFile, AutoTranslateIgnoredUserGlobal, saveChannelConfig, loadChannelConfig, defaultChannelConfig, autoTranslateLanguageMappings, commandLanguageMappings};

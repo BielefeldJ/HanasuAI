@@ -2,7 +2,12 @@ services:
   hanasuai:
     image: bielefeldj/hanasuai:latest
     container_name: HanasuAI
+    environment:
+      TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID}
+      TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET}
+      TWITCH_TOKEN_FILE: /hanasuAI/config/twitch-tokens.json
     volumes:
       - ./stats:/hanasuAI/stats
       - ./config.js:/hanasuAI/config/config.js
       - ./channelconfig.json:/hanasuAI/config/channelconfig.json
+      - ./twitch-tokens.json:/hanasuAI/config/twitch-tokens.json

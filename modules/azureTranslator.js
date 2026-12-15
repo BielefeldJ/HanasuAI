@@ -34,17 +34,16 @@ class AzureTranslator {
         try {
             const translation = await this.sendAPIRequest(inputtext, lang);
             if (translation && translation.text) {
-                const chatCommand = italic ? "/me " : "";
 				let chatmessage = translation.text;
 				// If recipient is provided, prepend it to the chat message
 				if (recipient)
                     chatmessage = `${recipient} ${chatmessage}`;
-                this.client.say(target, `${chatCommand}${chatmessage}`);				
+                this.sendChat(target, chatmessage, italic);
             } else {
                 let errmsg = `Azure Translate request failed.`;
                 if (!this.errorTimeout) {
                     this.errorTimeout = true;
-                    this.client.say(target, `${errmsg} Please send this message to @${this.botowner}.`);
+                    this.sendChat(target, `${errmsg} Please send this message to @${this.botowner}.`);
                     setTimeout(() => { this.errorTimeout = false; }, 20000);
                 }
                 logger.error(errmsg);
@@ -53,11 +52,18 @@ class AzureTranslator {
             let errmsg = `Azure Translate request failed: ${error.message}`;
             if (!this.errorTimeout) {
                 this.errorTimeout = true;
-                this.client.say(target, `${errmsg} Please send this message to @${this.botowner}.`);
+                this.sendChat(target, `${errmsg} Please send this message to @${this.botowner}.`);
                 setTimeout(() => { this.errorTimeout = false; }, 20000);
             }
             logger.error(errmsg);
         }
+    }
+
+    sendChat(target, message, italic = false) {
+        const send = italic ? this.client.action : this.client.say;
+        send.call(this.client, target, message).catch(error => {
+            logger.error(`TWITCH SEND ERROR in ${target}: ${error}`);
+        });
     }
 
     // Sends the request to the Azure Translator API
