@@ -6,6 +6,7 @@
 		"bannedWords" : [],
 		"autouser" : { "username": "language code" },
 		"italic" : false,
-		"useAzureTranslator": false
+		"useAzureTranslator": false,
+		"badgeAuthorization": null
 	}
 }

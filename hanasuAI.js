@@ -17,8 +17,9 @@ if(!channelconfig)
 }
 
 //imports
-const { ChatClient } = require('@twurple/chat');
+const { ChatClient, UserState } = require('@twurple/chat');
 const { getTokenInfo, RefreshingAuthProvider } = require('@twurple/auth');
+const ChatBotBadge = require('./modules/chatbotBadge.js');
 const DeeplTranslator = require('./modules/deeplTranslator.js');
 const AzureTranslator = require('./modules/azureTranslator.js');
 const Stats = require('./modules/stats.js');
@@ -31,10 +32,20 @@ var franc
 })();
 
 let client;
+let chatBotBadge;
 
 function sayInChat(target, message) {
-	return client.say(target, message).catch(error => {
+	const sendMessage = chatBotBadge
+		? chatBotBadge.sendMessage(target, message)
+		: client.say(target, message);
+	return sendMessage.catch(error => {
 		logger.error(`TWITCH SEND ERROR in ${target}: ${error}`);
+	});
+}
+
+function sendActionInChat(target, message) {
+	return client.action(target, message).catch(error => {
+		logger.error(`TWITCH ACTION ERROR in ${target}: ${error}`);
 	});
 }
 
@@ -72,12 +83,21 @@ async function initializeChatClient() {
 	if (tokenInfo.userName?.toLowerCase() !== twitchConfig.username.toLowerCase()) {
 		throw new Error(`The Twitch token must belong to ${twitchConfig.username}.`);
 	}
+	if (!['user:write:chat', 'user:bot'].every(scope => currentToken.scope?.includes(scope)))
+		logger.log('TWITCH CHAT BADGE: Reauthorize the bot account with user:write:chat and user:bot for badge-enabled sends.');
 
-	deepLTranslator.setClient(client);
+	chatBotBadge = new ChatBotBadge(twitchConfig, userId, client, logger, channelconfig, config.saveChannelConfig);
+	chatBotBadge.startCallbackServer();
+	const translatorChatClient = { say: sayInChat, action: sendActionInChat };
+	deepLTranslator.setClient(translatorChatClient);
 	if (config.AzureTranslatorConfig)
-		azureTranslator.setClient(client);
+		azureTranslator.setClient(translatorChatClient);
 	client.onMessage(onMessageHandler);
 	client.onConnect(onConnectedHandler);
+	client.irc.onTypedMessage(UserState, userState => {
+		const channel = userState.channel.toLowerCase();
+		chatBotBadge.updateModeratorStatus(channel, userState.tags.get('mod') === '1');
+	});
 	client.onAuthenticationFailure((message, retryCount) => {
 		logger.error(`TWITCH AUTHENTICATION FAILURE (${retryCount}): ${message}`);
 	});
@@ -223,6 +243,7 @@ function botownerCommand(command, target, channelname)
 			const channelname = userToRemove;
 			delete channelconfig[channelname]; //remove entry from config.
 			config.TwitchConfig.channels = config.TwitchConfig.channels.filter(channel => channel !== channelname);
+			chatBotBadge?.removeGrant(channelname);
 
 			config.saveChannelConfig(channelconfig); //save new file
 			sayInChat(target, `I left from channel #${channelname}!`);
@@ -274,6 +295,29 @@ function broadcasterCommand(command, target, channelname)
 		channelconfig[channelname].italic = !channelconfig[channelname].italic;
 		config.saveChannelConfig(channelconfig);
 		sayInChat(target, `Using /me is now ${channelconfig[channelname].italic ? "enabled" : "disabled"}.`);
+		return;
+	}
+	else if(command.commandName === 'hanasuauth')
+	{
+		try 
+		{
+			if (!chatBotBadge)
+				throw new Error('Badge authorization is not initialized.');
+
+			if (chatBotBadge.hasBadgeAuthorization(channelname))
+			{
+				sayInChat(target, 'Badge-enabled sending is already authorized for this channel.');
+				return;
+			}
+
+			const authorizationUrl = chatBotBadge.createAuthorizationUrl(channelname);
+			sayInChat(target, `Authorize HanasuAI for badge-enabled chat messages: ${authorizationUrl}`);
+		} 
+		catch (error) 
+		{
+			logger.error(`TWITCH BROADCASTER AUTH ERROR for ${channelname}: ${error.message}`);
+			sayInChat(target, 'Broadcaster authorization is not configured. Please contact the bot owner.');
+		}
 		return;
 	}
 }

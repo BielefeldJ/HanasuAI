@@ -7,6 +7,8 @@ const TwitchConfig = {
 	clientSecret: process.env.TWITCH_CLIENT_SECRET,
 	username: "TWITCHBOTUSERNAME",
 	tokenFile: process.env.TWITCH_TOKEN_FILE || "config/twitch-tokens.json",
+	broadcasterRedirectUri: process.env.TWITCH_BROADCASTER_REDIRECT_URI,
+	oauthPort: Number(process.env.TWITCH_OAUTH_PORT) || 3001,
 	channels: []
 };
 
@@ -46,7 +48,8 @@ const defaultChannelConfig = {
 	bannedWords: [],
 	autouser : {},
 	italic : false,
-	useAzureTranslator : false
+	useAzureTranslator : false,
+	badgeAuthorization: null
 }
 
 //language Mapping.
