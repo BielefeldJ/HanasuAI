@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@twurple/api": "^8.2.0",
     "@twurple/auth": "^8.2.0",
     "@twurple/chat": "^8.2.0",
     "axios": "^1.21.0",
