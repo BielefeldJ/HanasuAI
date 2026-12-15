@@ -1,6 +1,6 @@
 services:
   hanasuai:
-    image: bielefeldj/hanasuai:latest
+    image: bielefeldj/hanasuai:4
     container_name: HanasuAI
     volumes:
       - ./stats:/hanasuAI/stats

@@ -2,6 +2,9 @@
 [HanasuAI](https://www.twitch.tv/hanasuai/about) is a bot for translating text messages using the deepl API. The bot automatically detects the language of the message and translates it into the language specified with the command. 
 HanasuAI also has an auto-translating function. The bot translates every message into Japanese or English, depending on what language was used in the message.
 
+This is the legacy version 4 of HanasuAI. The main version switched over to twurple and needs a different setup for running the bot. The new version will eventially use the new ChatBot badge system. This requires a user to login with their Twitch account.
+So I am keeping this version as fallback for users who do not want to switch to the new system.
+
 [![tmi.js Version](https://img.shields.io/badge/tmi.js-1.8.3-success)](https://www.npmjs.org/package/tmi.js)
 
 Install NodeJS

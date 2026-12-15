@@ -10,7 +10,7 @@ FOR /F "delims=" %%i IN ('git rev-parse --short HEAD') DO set GIT_HASH=%%i
 REM Build and push multi-arch image with git hash as version
 docker buildx build --platform=linux/amd64,linux/arm64 ^
   --build-arg GIT_HASH=%GIT_HASH% ^
-  -t %DOCKER_USER%/hanasuai:latest ^
+  -t %DOCKER_USER%/hanasuai:4 ^
   --push .
 
 IF %ERRORLEVEL% NEQ 0 (
