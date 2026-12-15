@@ -1,9 +1,32 @@
 const crypto = require('crypto');
+const fs = require('fs');
 const http = require('http');
+const path = require('path');
 const { ApiClient } = require('@twurple/api');
 const { AppTokenAuthProvider, exchangeCode, getTokenInfo } = require('@twurple/auth');
 
 const authorizationStateLifetime = 10 * 60 * 1000;
+const authorizationSuccessPage = fs.readFileSync(
+	path.join(__dirname, '..', 'views', 'chatbot-auth-success.html'),
+	'utf8',
+);
+
+function escapeHtml(value)
+{
+	return String(value).replace(/[&<>"']/g, character => ({
+		'&': '&amp;',
+		'<': '&lt;',
+		'>': '&gt;',
+		'"': '&quot;',
+		"'": '&#39;',
+	})[character]);
+}
+
+function renderAuthorizationSuccessPage(channel, profilePictureUrl, aboutUrl, statsUrl)
+{
+	const avatar = profilePictureUrl ? `<img class="avatar" src="${escapeHtml(profilePictureUrl)}" alt="HanasuAI Twitch profile picture">` : '<div class="avatar avatar-fallback" aria-label="HanasuAI">H</div>';
+	return authorizationSuccessPage.replace('{{CHANNEL_LOGIN}}', escapeHtml(channel)).replace('{{AVATAR_MARKUP}}', avatar).replace('{{ABOUT_URL}}', escapeHtml(aboutUrl)).replace('{{STATS_URL}}', escapeHtml(statsUrl));
+}
 
 class ChatBotBadge {
 	constructor(config, senderId, ircClient, logger, channelconfig, saveChannelConfig)
@@ -15,9 +38,7 @@ class ChatBotBadge {
 		this.channelconfig = channelconfig;
 		this.persistChannelConfig = saveChannelConfig;
 		this.authorizationStates = new Map();
-		this.broadcasterIds = new Map(Object.entries(channelconfig)
-			.filter(([, settings]) => settings.badgeAuthorization?.userId)
-			.map(([login, settings]) => [login, settings.badgeAuthorization.userId]));
+		this.broadcasterIds = new Map(Object.entries(channelconfig).filter(([, settings]) => settings.badgeAuthorization?.userId).map(([login, settings]) => [login, settings.badgeAuthorization.userId]));
 		this.apiClient = new ApiClient({
 			authProvider: new AppTokenAuthProvider(config.clientId, config.clientSecret),
 		});
@@ -191,8 +212,25 @@ class ChatBotBadge {
 		this.#saveChannelConfig();
 		this.broadcasterIds.set(flow.channelLogin, tokenInfo.userId);
 
-		response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-		response.end(`HanasuAI is authorized to send badge-enabled messages in ${flow.channelLogin}. You can close this page.`);
+		let profilePictureUrl;
+		try
+		{
+			const botUser = await this.apiClient.users.getUserById(this.senderId);
+			profilePictureUrl = botUser?.profilePictureUrl;
+		}
+		catch (error)
+		{
+			this.logger.error(`TWITCH PROFILE IMAGE LOOKUP FAILED: ${error.message}`);
+		}
+
+		response.writeHead(200, {
+			'Content-Type': 'text/html; charset=utf-8',
+			'Cache-Control': 'no-store',
+			'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src https://static-cdn.jtvnw.net; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+			'Referrer-Policy': 'no-referrer',
+			'X-Content-Type-Options': 'nosniff',
+		});
+		response.end(renderAuthorizationSuccessPage(flow.channelLogin, profilePictureUrl, this.config.aboutUrl, this.config.statsUrl));
 		this.logger.log(`CHAT BADGE AUTHORIZED for ${flow.channelLogin}`);
 	}
 

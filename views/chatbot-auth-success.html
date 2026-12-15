@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>HanasuAI connected</title>
+	<style>
+		:root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #100b1b; color: #f7f3ff; }
+		* { box-sizing: border-box; }
+		body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 0%, #38205a 0%, #1b112b 42%, #100b1b 78%); }
+		main { width: min(100%, 520px); padding: 44px 40px 36px; border: 1px solid #ffffff20; border-radius: 18px; background: #171021eF; box-shadow: 0 24px 80px #0008; text-align: center; }
+		.mark { width: 52px; height: 52px; margin: 0 auto 22px; display: grid; place-items: center; border-radius: 50%; color: #120b1d; background: #bf91ff; font-size: 30px; font-weight: 700; }
+		.kicker { margin: 0 0 10px; color: #c6a9ec; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+		h1 { margin: 0; font-size: 32px; line-height: 1.15; }
+		.message { margin: 14px 0 26px; color: #c9c1d5; line-height: 1.6; }
+		.channel { color: #fff; font-weight: 700; }
+		.identity { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 auto 28px; color: #eee7f8; font-weight: 650; }
+		.avatar { width: 64px; height: 64px; display: block; border: 2px solid #a970ff; border-radius: 50%; object-fit: cover; }
+		.avatar-fallback { display: grid; place-items: center; color: #160c26; background: #a970ff; font-size: 28px; }
+		.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+		.link { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; color: #fff; background: #9146ff; font-weight: 700; text-decoration: none; }
+		.link:hover { background: #a970ff; }
+		.link-secondary { border-color: #514163; background: #251a35; }
+		.link-secondary:hover { background: #352448; }
+		.note { margin: 24px 0 0; color: #958ba4; font-size: 13px; }
+		@media (max-width: 480px) { main { padding: 36px 22px 28px; } h1 { font-size: 28px; } }
+	</style>
+</head>
+<body>
+	<main>
+		<div class="mark" aria-hidden="true">&#10003;</div>
+		<p class="kicker">TWITCH CHAT CONNECTION</p>
+		<h1>You're all set.</h1>
+		<p class="message">HanasuAI can now send badge-enabled messages in <span class="channel">#{{CHANNEL_LOGIN}}</span>.</p>
+		<div class="identity">{{AVATAR_MARKUP}}<span>HanasuAI</span></div>
+		<div class="links">
+			<a class="link" href="{{ABOUT_URL}}" target="_blank" rel="noopener noreferrer">HanasuAI &amp; commands</a>
+			<a class="link link-secondary" href="{{STATS_URL}}" target="_blank" rel="noopener noreferrer">View translation stats</a>
+		</div>
+		<p class="note">You can close this tab and return to Twitch.</p>
+	</main>
+</body>
+</html>
