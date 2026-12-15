@@ -16,6 +16,8 @@ Install NodeJS
 
 `npm run auth` requests `chat:read`, `chat:edit`, `user:write:chat`, and `user:bot`. It temporarily listens on `http://localhost:3000` and handles the Twitch redirect. Keep the terminal running until the browser confirms authorization. The bot persists refreshed token data in this file; keep it private and out of version control.
 
+The authorization success page links are configured with `TwitchConfig.aboutUrl` and `TwitchConfig.statsUrl`. Override them with `TWITCH_BOT_ABOUT_URL` and `TWITCH_BOT_STATS_URL` if needed.
+
 Install Docker
 -------------
 * Download / Copy the docker-compose.yml into a folder if your choice *recommended* 
