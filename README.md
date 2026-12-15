@@ -2,21 +2,26 @@
 [HanasuAI](https://www.twitch.tv/hanasuai/about) is a bot for translating text messages using the deepl API. The bot automatically detects the language of the message and translates it into the language specified with the command. 
 HanasuAI also has an auto-translating function. The bot translates every message into Japanese or English, depending on what language was used in the message.
 
-[![tmi.js Version](https://img.shields.io/badge/tmi.js-1.8.3-success)](https://www.npmjs.org/package/tmi.js)
+[![Twurple](https://img.shields.io/badge/Twitch%20chat-Twurple-9146FF)](https://twurple.js.org/)
 
 Install NodeJS
 -------------
-* Install nodejs 
+* Install Node.js 26 or newer
 * Download this repository 
-* Rename example_config.json -> config.json; example_channelconfig.json -> channelconfig.json
-* Edit config.json and channelconfig.json
-* Run `node hanasuAI.js`
+* Copy `config/example_config.js` to `config/config.js` and `config/example_channelconfig.json` to `config/channelconfig.json`
+* Set `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` in the environment
+* Set the Twitch bot login in `config/config.js` and register `http://localhost:3000` as the redirect URI in the Twitch Developer Console
+* Run `npm install`, then run `npm run auth` and open the authorization URL printed in the terminal
+* After authorizing the bot account, the local callback writes `config/twitch-tokens.json`; then run `npm start`
+
+`npm run auth` temporarily listens on `http://localhost:3000` and handles the Twitch redirect. Keep the terminal running until the browser confirms authorization. The bot persists refreshed token data in this file; keep it private and out of version control.
 
 Install Docker
 -------------
 * Download / Copy the docker-compose.yml into a folder if your choice *recommended* 
-* Create or copy the config.js and channelconfig.js into the same folder as the docker-compose.yml
-* Edit both config files
+* Create or copy `config.js` and `channelconfig.json` into the same folder as the docker-compose.yml
+* Set `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` in the Compose `.env` file; use the same credentials locally and run `npm run auth` with `TWITCH_TOKEN_FILE=twitch-tokens.json` to create the token file beside the Compose file
+* Edit both config files and set the Twitch bot login in `config.js`
 * Run `docker compose up -d`
 
 Commands List
@@ -78,11 +83,11 @@ Help
 -------------
 * I get the message: "error: No response from Twitch."
 
-If this is the case, either your TmiConf (oauth token in confog.json) is incorrect or you have a typo in your channel name. (channelconfig.json)
+If the bot cannot authenticate, check the Twitch client credentials, bot login, OAuth token scopes, and refresh-token file. Also verify the channel names in `channelconfig.json`.
 
 List of requirements
 -------------
-* [tmi.js](https://github.com/tmijs/tmi.js)
+* [Twurple](https://twurple.js.org/)
 * [Deepl API](https://www.deepl.com/pro?cta=header-prices/)
 * [Microsoft Azure](https://azure.microsoft.com/en-us/products/ai-services/ai-translator)
 * [node-schedule](https://github.com/node-schedule/node-schedule)
