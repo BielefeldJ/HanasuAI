@@ -12,7 +12,7 @@ function createTokenFile()
 	const clientId = process.env.TWITCH_CLIENT_ID || TwitchConfig.clientId;
 	const clientSecret = process.env.TWITCH_CLIENT_SECRET || TwitchConfig.clientSecret;
 	const redirectUriText = process.env.TWITCH_REDIRECT_URI || 'http://localhost:3000';
-	const tokenFile = path.resolve(process.env.TWITCH_TOKEN_FILE || TwitchConfig.tokenFile);
+	const tokenFile = path.resolve(TwitchConfig.tokenFile);
 	if (!clientId || !clientSecret) 
 		throw new Error('Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in the environment or TwitchConfig.');
 	

@@ -21,11 +21,11 @@ The authorization success page links are configured with `TwitchConfig.aboutUrl`
 Install Docker
 -------------
 * Download / Copy the docker-compose.yml into a folder if your choice *recommended* 
-* Create or copy `config.js` and `channelconfig.json` into the same folder as the docker-compose.yml
+* Create or copy the `config` folder into the same folder as the docker-compose.yml; it must contain `config/config.js` and `config/channelconfig.json`
 * Set `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, and `TWITCH_BROADCASTER_REDIRECT_URI` in the Compose `.env` file
 * Register the exact `TWITCH_BROADCASTER_REDIRECT_URI` in the Twitch Developer Console and configure your HTTPS reverse proxy to route its path to `http://127.0.0.1:3001`
-* Use the same client credentials locally and run `npm run auth` with `TWITCH_TOKEN_FILE=twitch-tokens.json` to create the bot token file beside the Compose file
-* Edit both config files and set the Twitch bot login in `config.js`
+* Use the same client credentials locally and run `npm run auth` to create `config/twitch-tokens.json`; Compose mounts the whole folder into the container
+* Edit `config/config.js` and set the Twitch bot login there
 * Run `docker compose up -d`
 
 Chat Bot Badge

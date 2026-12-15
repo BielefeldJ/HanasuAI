@@ -5,7 +5,6 @@ services:
     environment:
       TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID}
       TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET}
-      TWITCH_TOKEN_FILE: /hanasuAI/config/twitch-tokens.json
       TWITCH_BROADCASTER_REDIRECT_URI: ${TWITCH_BROADCASTER_REDIRECT_URI}
       TWITCH_OAUTH_PORT: 3001
       TWITCH_OAUTH_HOST: 0.0.0.0
@@ -13,6 +12,4 @@ services:
       - "127.0.0.1:3001:3001"
     volumes:
       - ./stats:/hanasuAI/stats
-      - ./config.js:/hanasuAI/config/config.js
-      - ./channelconfig.json:/hanasuAI/config/channelconfig.json
-      - ./twitch-tokens.json:/hanasuAI/config/twitch-tokens.json
+      - ./config:/hanasuAI/config

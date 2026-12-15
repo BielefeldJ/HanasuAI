@@ -6,7 +6,7 @@ const TwitchConfig = {
 	clientId: process.env.TWITCH_CLIENT_ID,
 	clientSecret: process.env.TWITCH_CLIENT_SECRET,
 	username: "TWITCHBOTUSERNAME",
-	tokenFile: process.env.TWITCH_TOKEN_FILE || "config/twitch-tokens.json",
+	tokenFile: "config/twitch-tokens.json",
 	aboutUrl: process.env.TWITCH_BOT_ABOUT_URL || "https://www.twitch.tv/hanasuai/about",
 	statsUrl: process.env.TWITCH_BOT_STATS_URL || "https://hanasuai.bielefeld-server.de/",
 	broadcasterRedirectUri: process.env.TWITCH_BROADCASTER_REDIRECT_URI,
